@@ -1,3 +1,4 @@
+import hashlib
 import os
 from pathlib import Path
 import signal
@@ -11,6 +12,31 @@ PAGE_SIZE = 4096
 STACK_RESERVATION = 0x10000000
 ARENA = (0x20000000, 0x78000000)
 STACK_SIZE = 0x10000
+STUB = (0x4002F0, 0x40051B)
+STUB_OFFSET = 0x2F0
+STUB_SHA256 = "a383fe100af5c52ec26dbe1efefa26aaef55111e026c76caad752aba6e43324e"
+
+
+def check_stub(data, symbols):
+    assert symbols["_start"] == STUB[0]
+    assert struct.unpack_from("<Q", data, 24)[0] == STUB[0]
+    phoff = struct.unpack_from("<Q", data, 32)[0]
+    phentsize, phnum = struct.unpack_from("<HH", data, 54)
+    stub_offsets = []
+    for index in range(phnum):
+        kind, flags, offset, vaddr, _, filesz, memsz, _ = struct.unpack_from(
+            "<IIQQQQQQ", data, phoff + index * phentsize
+        )
+        lo = vaddr & -PAGE_SIZE
+        hi = (vaddr + memsz + PAGE_SIZE - 1) & -PAGE_SIZE
+        if kind == 1 and lo < STUB[1] and STUB[0] < hi:
+            assert flags == 5
+            assert vaddr <= STUB[0] < STUB[1] <= vaddr + filesz
+            stub_offsets.append(offset + STUB[0] - vaddr)
+    assert stub_offsets == [STUB_OFFSET]
+    stub = data[STUB_OFFSET : STUB_OFFSET + STUB[1] - STUB[0]]
+    if hashlib.sha256(stub).hexdigest() != STUB_SHA256:
+        raise ValueError("linked stub does not match the pinned digest")
 
 
 def check_image(data, symbols, expected_table, stack_size):
@@ -77,6 +103,14 @@ def check_live_guard(image):
     print(f"{image}: live guard mapping is ---p, usable stack is rw-p")
 
 
+def read_symbols(name):
+    symbols = {}
+    for line in subprocess.check_output(["nm", "-n", name], text=True).splitlines():
+        value, _, symbol = line.split()
+        symbols[symbol] = int(value, 16)
+    return symbols
+
+
 def main():
     table_path, image, small_image, inspect_image = sys.argv[1:]
     expected = Path(table_path).read_bytes()
@@ -86,10 +120,7 @@ def main():
         (inspect_image, STACK_SIZE),
     ):
         data = Path(name).read_bytes()
-        symbols = {}
-        for line in subprocess.check_output(["nm", "-n", name], text=True).splitlines():
-            value, _, symbol = line.split()
-            symbols[symbol] = int(value, 16)
+        symbols = read_symbols(name)
         table_offset = check_image(data, symbols, expected, stack_size)
         changed = bytearray(data)
         changed[table_offset + 94 * 8] ^= 1
@@ -100,6 +131,18 @@ def main():
         else:
             raise RuntimeError("Checker accepted the mutated table")
         print(f"{name}: read-only table matches Lean output, stack and arena are disjoint from ELF pages")
+    data = Path(image).read_bytes()
+    symbols = read_symbols(image)
+    check_stub(data, symbols)
+    changed = bytearray(data)
+    changed[STUB_OFFSET + 0x15] ^= 1
+    try:
+        check_stub(changed, symbols)
+    except ValueError:
+        print(f"{image}: rejected changed stub byte at file offset 0x305")
+    else:
+        raise RuntimeError("Checker accepted the mutated stub")
+    print(f"{image}: executable load segment maps file offset 0x2f0 at _start, stub matches pinned digest")
     check_live_guard(inspect_image)
 
 
