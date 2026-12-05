@@ -125,6 +125,39 @@ The negative control replaces the `stack_top` immediate with `0x10002000`, the v
 
 AI disclosure. Claude Code agents wrote `StackWindow.lean`, the replay changes, and this section from the stock stub source, the linked stub model, and Kraken's semantics. They also updated two cross-references in the replay section. A separate agent reviewed the change. It assembled the stub with GNU `as` to check the addresses, immediates, and the small-stack immediate, recomputed the flags, ran mutation checks, and reran the proof and encoding replays.
 
+## Compose the admission path
+
+`AdmissionRun.lean` composes the stack window, the case selector, the admission guards, and the call setup into one run from `0x400393`. `StockHostAt file s index` collects the premises on the machine state `s` and the mapped file bytes for a case index below 11.
+
+| Field | Use |
+| --- | --- |
+| `selector` | RBX holds the case index. The selector shifts and adds it to form the record address. |
+| `caseFile`, `caseMapped` | The file holds the selected record's pointer and length words, and memory reads at the record return those bytes. The selector loads the length into RDX. The call setup loads the pointer into RSI. |
+| `tableFile`, `tableMapped` | The file holds the 784 table bytes at offset `0x49f8`, and memory at `0x4049f8` returns them. Only lengths below 98 use these fields. |
+| `selectedSlot`, `returnSlot` | Memory holds eight bytes at the `selected_case` slot `0x405028` and at the return slot `0x10010ff8`. The write steps in `CallSetup.lean` require them. Only admitted lengths use these fields. |
+
+No premise constrains RCX, RDX, RSP, R12, R13, or the status flags at `0x400393`. The window sets R13, RCX, and the flags. The selector sets R12 and RDX before the guards read them.
+
+`stockAdmissionRunEventually` holds for any executable `e` with the placements in `StockStackWindowAt`, `StockCaseSelectionAt`, and `StockAdmissionPlacement`. Let `n` be the selected case length `(stockCaseLength index).toNat`. The theorem takes two continuations. For `n ≤ 96`, the run continues from `stockFixtureEntry s index` at the fixture entry `0x400120`. For `n > 96`, it continues from `stockRejection s index`. `stockAdmissionRunOutcome` closes both continuations with a three-way postcondition. Lengths up to 96 reach `stockFixtureEntry`. Length 97 reaches `reject_input` at `0x4004fa`. Lengths of 98 and above reach `reject_range` at `0x400501`. `stockStubTextAdmissionRun` and `stockStubTextAdmissionOutcome` state both forms for `stockStubText`.
+
+The main theorem uses continuations because the existing pieces use them. A later proof of the fixture body or of the exit paths can start from the exact successor state. The three-way form follows by stopping both continuations immediately.
+
+The same `n` governs every step. The selector loads it into RDX. The range guard compares RDX with 98. The budget guard reads the table entry at `0x4049f8 + 8n`, and `stockHostTableEntry` gives its value `4096 + 128n`. The call setup leaves RDX unchanged. `stockFixtureEntryAbi` gives the fixture entry state with RDI `0x405008` (`result`), RSI the case pointer, RDX the case length, RSP `0x10010ff8`, and return address `0x400449` in the return slot. `stockCaseAdmitted` classifies the 11 stock cases. Cases 5, 6, and 7 are rejected, and only case 5 fails the budget guard.
+
+`Eventually` does not record the states that a run passes through. `stockStubTextAdmissionAvoidsFixture` therefore restates the outcome for a step relation that also requires the current address to differ from `0x400120`. `stockStubText` has no code at `0x400120`. The proof runs the general theorem on a copy of `stockStubText` that places a data block starting at `0x400120`. Kraken gives a step from that address no successor. `eventuallyAvoiding` transfers the run back to `stockStubText`. A rejected run therefore reaches its rejection label without executing `0x400120`. An admitted run reaches `0x400120` only as its final state. This statement covers `stockStubText` only. The placement premises of the general theorem say nothing about the code at `0x400120`.
+
+`stockHostAtSatisfiable` shows that the host premises are consistent. `stockHostFile` is a `0x5030`-byte file with the 120 admission bytes at offset `0x3d1`, the 11 case records at `0x3000`, and the table at `0x49f8`. `stockHostState index` maps the file at virtual address `0x400000`, stores eight zero bytes at the return slot, and sets RBX to the index. The theorem proves `StockHostAt stockHostFile (stockHostState index) index` for every index. An example applies `stockStubTextAdmissionOutcome` to this state. The stub theorems take their admission placements from `stockHostFile`. The run uses only the directive and label fields of those placements. The witness only shows that the premises are consistent. It is not the loader's image. `stockHostFile` is zero outside the three byte ranges and is not the linked ELF. `stockHostState` backs the `selected_case` slot with file bytes instead of zero-filled `.bss`, and it stores the return slot without modelling the stack mapping.
+
+The following obligations remain open.
+
+- The stub's argument checks, its `mmap` and `mprotect` calls, and the loader must produce a state satisfying `StockHostAt`. None of these steps is proved.
+- Kraken does not check page permissions. The loader must still give read access to the case records and the table, write access to both slots, and execute access to the stub.
+- The linked ELF must be bound to an `Executable` that satisfies the three placement structures.
+- The fixture body at `0x400120`, the checks after the call returns, and the exit paths are not covered.
+- The table entries are the provisional values from `StackTable.lean`.
+
+AI disclosure. Claude Code agents wrote `AdmissionRun.lean`, the replay changes, and this section. They also updated the audit sentence in the replay section. They composed the existing public theorems, compiled the module with the pinned Lean toolchain, and ran `replay-admission.sh` with and without `--encoding`. The replay audit reported only standard axioms. A separate Claude Code agent reviewed the change. It checked the thresholds, case lengths, and addresses against the stub source, the linker script, and the existing modules, ran eight mutation checks, and reran both replays. The coordinating session then clarified the witness and avoidance paragraphs.
+
 ## Replay the admission proof suite
 
 Install the Lean version in `lean-toolchain` and make GNU `sha256sum` available. Run `replay-admission.sh` from a checkout of the replay branch or invoke it by absolute path. The proof sources are beside the script. [Call-setup proof at 6a482dd0](https://github.com/Verified-zkEVM/kraken/blob/6a482dd06ab1f3f24311689c92a97d2818cee153/fixtures/leanvm-x86-64/CallSetup.lean) · [Table-state proof at f33d04ab](https://github.com/Verified-zkEVM/kraken/blob/f33d04ab9e1ef18aeb316398d1c6100d628a6b10/fixtures/leanvm-x86-64/TableStateBridge.lean)
@@ -133,7 +166,7 @@ Install the Lean version in `lean-toolchain` and make GNU `sha256sum` available.
 /path/to/kraken/fixtures/leanvm-x86-64/replay-admission.sh
 ```
 
-The script checks the SHA-256 digests of the temporary source copies before compilation. It builds Kraken's parser and semantics locally and replays the exact fixture sources. The axiom audit includes the public theorems for the stock stub layout, the stack window, and earlier proof modules. The runner removes the temporary files on exit. Lake keeps its usual build output in the checkout.
+The script checks the SHA-256 digests of the temporary source copies before compilation. It builds Kraken's parser and semantics locally and replays the exact fixture sources. The axiom audit includes the public theorems for the composed admission run, the stack window, the stock stub layout, and earlier proof modules. The runner removes the temporary files on exit. Lake keeps its usual build output in the checkout.
 
 The source hashes record the review baseline. When a proof source changes, update its hash in the same reviewed change. This replay checks the pinned sources and their axiom dependencies. Statement review and `lake comparator` replay are separate checks for the linked-code claim.
 
