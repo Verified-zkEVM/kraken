@@ -5,6 +5,8 @@ unset CDPATH
 fixture=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 repo=$(cd -- "$fixture/../.." && pwd -P)
 
+stub_digest=a383fe100af5c52ec26dbe1efefa26aaef55111e026c76caad752aba6e43324e
+
 if (($# == 0)); then
     check_encoding=0
 elif [[ $# == 1 && $1 == --encoding ]]; then
@@ -17,7 +19,7 @@ fi
 proof_build=$(mktemp -d)
 proof_build=$(cd -- "$proof_build" && pwd -P)
 trap 'rm -rf -- "$proof_build"' EXIT
-cp -- "$fixture"/{StackTable,AdmissionGuards,TableStateBridge,CallSetup,AdmissionImage,AdmissionFragment,CaseArgumentBridge,CaseSelection,StockStubText,StackWindow,AdmissionRun}.lean \
+cp -- "$fixture"/{StackTable,AdmissionGuards,TableStateBridge,CallSetup,AdmissionImage,AdmissionFragment,CaseArgumentBridge,CaseSelection,StockStubText,StackWindow,AdmissionRun,StubFileBinding}.lean \
     "$proof_build/"
 (
     cd -- "$proof_build"
@@ -33,6 +35,7 @@ b1d2ba9afe45de7e11b1c7d9a7ac051d42a8b2ca37026c1b3c358df0d9564c5c  AdmissionFragm
 2bf286619af0e84a71a3fefec09c83f59d449ea81e70eab628de163034a5881d  StockStubText.lean
 34c5f8a900acf2666ea20d2b7c256b3726a493f0b20a215ed35a777278d3cc1d  StackWindow.lean
 1eefc37f2121856266214225f617f878bf9716d8941d99dd5bce19bd2c4527fb  AdmissionRun.lean
+a8570410eba01eeba62e8a0d8c91489fb3e8180f9e2d6f3aa3ef59e9b3174bba  StubFileBinding.lean
 SHA256
         printf 'Admission replay requires the pinned fixture sources.\n' >&2
         exit 1
@@ -45,6 +48,10 @@ if ((check_encoding)); then
         sha256sum --check --strict <<'SHA256'
 cb4af8aeb15a3c7d6b8ddb19a0ead79a3e3716c28c8c9ce3ee2275a7afae0496  AdmissionEncodingReplay.lean
 SHA256
+        if ! grep -qF "let expected := \"$stub_digest\"" AdmissionEncodingReplay.lean; then
+            printf 'The encoding replay must use the pinned stub digest.\n' >&2
+            exit 1
+        fi
     )
 fi
 
@@ -94,6 +101,7 @@ import TableStateBridge
 import StockStubText
 import StackWindow
 import AdmissionRun
+import StubFileBinding
 
 open Lean Elab Command LeanVM.Admission
 
@@ -105,7 +113,8 @@ run_cmd do
     ``stockCaseInputOfMappedFile, ``stockCaseSelectionEventually, ``stockStubTextAdmissionPlacement,
     ``stockStackWindowEventually, ``stockStubTextStackWindowThenSelection,
     ``stockAdmissionRunEventually, ``stockStubTextAdmissionOutcome, ``stockHostAtSatisfiable,
-    ``stockStubTextAdmissionAvoidsFixture]
+    ``stockStubTextAdmissionAvoidsFixture, ``stockStubAdmissionSlice, ``stockStubFilePlacements,
+    ``stockStubFileAdmissionOutcome]
   let proofModules ← entryPoints.mapM fun name => do
     let some (.thmInfo _) := env.find? name
       | throwError "Required replay entry point {name} must be a theorem"
@@ -127,6 +136,12 @@ run_cmd do
   logInfo m!"The {count} public theorem declarations use only standard axioms."
 LEAN
 
+cat > "$proof_build/ReplayStubBytes.lean" <<'LEAN'
+import StubFileBinding
+
+#eval IO.FS.writeBinFile "stub.text" ⟨LeanVM.Admission.stockStubBytes.toArray⟩
+LEAN
+
 unset LEAN_PATH LEAN_SRC_PATH
 targets=(Kraken.X64.OmniSemantics Kraken.X64.Parser)
 if ((check_encoding)); then
@@ -138,11 +153,17 @@ fi
     lean_cmd=$2
     export LEAN_PATH="$proof_build${LEAN_PATH:+:$LEAN_PATH}"
     options=(--root="$proof_build" -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true)
-    for module in StackTable AdmissionGuards TableStateBridge CallSetup AdmissionImage AdmissionFragment CaseArgumentBridge CaseSelection StockStubText StackWindow AdmissionRun; do
+    for module in StackTable AdmissionGuards TableStateBridge CallSetup AdmissionImage AdmissionFragment CaseArgumentBridge CaseSelection StockStubText StackWindow AdmissionRun StubFileBinding; do
         "$lean_cmd" "${options[@]}" -o "$proof_build/$module.olean" "$proof_build/$module.lean"
     done
     "$lean_cmd" "${options[@]}" "$proof_build/ReplayAxioms.lean"
+    (
+        cd -- "$proof_build"
+        "$lean_cmd" "${options[@]}" ReplayStubBytes.lean
+        printf "%s  stub.text\n" "$4" | sha256sum --check --strict --quiet
+    )
+    printf "The 555 Lean stub bytes match the pinned linked stub digest.\n"
     if [[ $3 == 1 ]]; then
         TMPDIR="$proof_build" "$lean_cmd" "${options[@]}" "$proof_build/AdmissionEncodingReplay.lean"
     fi
-' _ "$proof_build" "$lean_cmd" "$check_encoding"
+' _ "$proof_build" "$lean_cmd" "$check_encoding" "$stub_digest"
