@@ -251,7 +251,8 @@ def check_stub_controls(data, symbols, image, layout):
         (STUB_OFFSET + 0x15, bytes([data[STUB_OFFSET + 0x15] ^ 1]),
          "linked stub does not match the pinned digest"),
         (rx_offset + 40, struct.pack("<Q", rx_memsz - 1), "invalid PT_LOAD range"),
-        (rx_offset + 40, struct.pack("<Q", STUB[1] - 1 - rx_vaddr), "invalid PT_LOAD range"),
+        (rx_offset + 32, struct.pack("<QQ", STUB[1] - 1 - rx_vaddr, STUB[1] - 1 - rx_vaddr),
+         "linked stub is outside its expected file-backed load region"),
     )
     for offset, replacement, expected_error in controls:
         changed = data[:offset] + replacement + data[offset + len(replacement) :]
@@ -263,7 +264,7 @@ def check_stub_controls(data, symbols, image, layout):
                 raise RuntimeError(f"unexpected stub control failure in {image}") from error
         else:
             raise RuntimeError(f"stub check accepted a mutation in {image}: {expected_error}")
-    print(f"{image}: rejected the changed stub byte at file offset 0x305 and both shortened p_memsz values")
+    print(f"{image}: rejected the changed stub byte at file offset 0x305, the shortened p_memsz, and the segment ending inside the stub")
 
 
 def check_live_guard(image):
@@ -314,6 +315,7 @@ def main():
             check_stock_admission(data, table_offset, layout)
             print(f"{name}: checked stock admission bytes, targets, case arguments, and zero-fill")
             check_stock_admission_controls(data, table_offset, name, layout)
+        if name == image:
             check_stub(data, symbols, layout)
             print(f"{name}: executable load segment maps file offset 0x2f0 at _start, stub matches pinned digest")
             check_stub_controls(data, symbols, name, layout)
