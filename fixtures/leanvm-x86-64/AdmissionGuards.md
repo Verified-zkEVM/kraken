@@ -111,6 +111,20 @@ done
 
 AI disclosure. Codex agents wrote `StockStubText.lean`, the full-stub encoding replay, the runner changes, and this section. They used the stock disassembly, the checked directive lists, and the existing printer replay. They compared both linked byte ranges and replayed the proof and encoding checks.
 
+## Check the stack window
+
+`stockStackWindowEventually` covers the seven instructions from `0x400393` to the selector at `0x4003be`. It takes the typed placements in `StockStackWindowAt`. With the stock immediates, both `jb` branches fall through for every machine state, so the stock path does not need the `reject_stack` label. The continuation starts at `stockStackWindowSuccessor s`. That state sets R13 to `0x10011000` by a zero-extending 32-bit write, sets RCX to `0xfff8`, and clears all six status flags. `stockStackWindowSuccessorFrame` shows that the other general-purpose registers, the vector registers, the Direction Flag, and data memory are unchanged.
+
+`stockStackWindowStackTop` gives the R13 value that the `stackTop` premises of `callSetupEventually` and `admissionThenCall` in `CallSetup.lean` require. `stockStackWindowSelectionStackTop` shows that the selector keeps R13, so the `stackTop` premise of `admissionThenCall` holds at `0x4003d1`. `stockStackWindowRcx` checks the window arithmetic. RCX holds `stack_top - 8 - stack_base`, the bytes below the return-address slot at `0x10010ff8`. The guard requires the `0x4000` budget to fit there, so the budget and the eight-byte return address fit in `[stack_base, stack_top)`.
+
+`stockStubTextStackWindowAt` derives the seven placements from `stockStubText`. `stockStubTextStackWindowThenSelection` composes the window with `stockCaseSelectionEventually`. It runs from `0x400393` to a continuation at `0x4003d1` under the selector's existing premises.
+
+The negative control replaces the `stack_top` immediate with `0x10002000`, the value in the small-stack image built with `stack_size=0x1000`. RCX then holds `0xff8`, below the budget, and the second `jb` reaches `reject_stack`. The control proves the placements and binds `reject_stack` to `0x4004f3` in the changed text. It changes only that row of `stockStubText`. The small image's other immediates are not modeled.
+
+`stockStackWindowEventually` holds for every machine state at `0x400393`. Reaching `0x400393` from the loader is not proved. That includes the earlier `mmap` and `mprotect` calls and the host state they produce, such as a writable `[stack_base, stack_top)`. The block itself does not access memory. Linking the theorem to the ELF requires the loader correspondence for the seven instructions. The `--encoding` replay already compares their bytes as part of the 555-byte stub.
+
+AI disclosure. Claude Code agents wrote `StackWindow.lean`, the replay changes, and this section from the stock stub source, the linked stub model, and Kraken's semantics. They also updated two cross-references in the replay section. A separate agent reviewed the change. It assembled the stub with GNU `as` to check the addresses, immediates, and the small-stack immediate, recomputed the flags, ran mutation checks, and reran the proof and encoding replays.
+
 ## Replay the admission proof suite
 
 Install the Lean version in `lean-toolchain` and make GNU `sha256sum` available. Run `replay-admission.sh` from a checkout of the replay branch or invoke it by absolute path. The proof sources are beside the script. [Call-setup proof at 6a482dd0](https://github.com/Verified-zkEVM/kraken/blob/6a482dd06ab1f3f24311689c92a97d2818cee153/fixtures/leanvm-x86-64/CallSetup.lean) · [Table-state proof at f33d04ab](https://github.com/Verified-zkEVM/kraken/blob/f33d04ab9e1ef18aeb316398d1c6100d628a6b10/fixtures/leanvm-x86-64/TableStateBridge.lean)
@@ -119,11 +133,11 @@ Install the Lean version in `lean-toolchain` and make GNU `sha256sum` available.
 /path/to/kraken/fixtures/leanvm-x86-64/replay-admission.sh
 ```
 
-The script checks the SHA-256 digests of the temporary source copies before compilation. It builds Kraken's parser and semantics locally and replays the exact fixture sources. The axiom audit includes the public theorems for the stock stub layout and earlier proof modules. The runner removes the temporary files on exit. Lake keeps its usual build output in the checkout.
+The script checks the SHA-256 digests of the temporary source copies before compilation. It builds Kraken's parser and semantics locally and replays the exact fixture sources. The axiom audit includes the public theorems for the stock stub layout, the stack window, and earlier proof modules. Lean compiles each module with warnings as errors, so a `sorry` fails the replay even in an anonymous `example`, which the axiom audit cannot name. The runner removes the temporary files on exit. Lake keeps its usual build output in the checkout.
 
 The source hashes record the review baseline. When a proof source changes, update its hash in the same reviewed change. This replay checks the pinned sources and their axiom dependencies. Statement review and `lake comparator` replay are separate checks for the linked-code claim.
 
-AI disclosure. Codex wrote the replay script and this section from the proof replays and reviewed source revisions. It added the stock rows, file reader, and placement lemmas from the image checks and existing proofs, and compared the Lean byte list with both linked images.
+AI disclosure. Codex wrote the replay script and this section from the proof replays and reviewed source revisions. It added the stock rows, file reader, and placement lemmas from the image checks and existing proofs, and compared the Lean byte list with both linked images. In response to external review, Claude Code made the replay treat warnings as errors and added the sentence on `sorry`. It checked that every module compiles without warnings, and that replacing the small-stack control's proof with `sorry` fails the replay with the flag and passes without it.
 
 ## Replay the instruction encodings
 
@@ -137,6 +151,6 @@ The harness gives the two admission CMP immediates forward `.set` names so GNU `
 
 The replay checks each instruction's start and size, both branch label addresses, and all 120 guard and call-setup bytes. It rejects any remaining relocation. Before printing, one control changes the first modeled CMP immediate from 98 to 99. Another changes the destination of the modeled `movq %r13, %rsp` to `%rbp`. Each control checks that only the changed instruction's bytes differ.
 
-This comparison checks the curated byte-to-directive pairs through Kraken's printer, the assembler syntax adjustments, and GNU binutils. The Lean proofs still require the typed placements and labels recorded in `StockAdmissionPlacement` and `StockCaseSelectionAt`. The linked claim also requires the ELF byte and load-permission checks.
+This comparison checks the curated byte-to-directive pairs through Kraken's printer, the assembler syntax adjustments, and GNU binutils. The Lean proofs still require the typed placements and labels recorded in `StockAdmissionPlacement`, `StockCaseSelectionAt`, and `StockStackWindowAt`. The linked claim also requires the ELF byte and load-permission checks.
 
 AI disclosure. Codex wrote `AdmissionEncodingReplay.lean`, the `--encoding` runner changes, and this section from the curated stock rows, the assembly tools, and #837's comparison. It ran the byte replay and both model operand controls.

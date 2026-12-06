@@ -17,7 +17,7 @@ fi
 proof_build=$(mktemp -d)
 proof_build=$(cd -- "$proof_build" && pwd -P)
 trap 'rm -rf -- "$proof_build"' EXIT
-cp -- "$fixture"/{StackTable,AdmissionGuards,TableStateBridge,CallSetup,AdmissionImage,AdmissionFragment,CaseArgumentBridge,CaseSelection,StockStubText}.lean \
+cp -- "$fixture"/{StackTable,AdmissionGuards,TableStateBridge,CallSetup,AdmissionImage,AdmissionFragment,CaseArgumentBridge,CaseSelection,StockStubText,StackWindow}.lean \
     "$proof_build/"
 (
     cd -- "$proof_build"
@@ -31,6 +31,7 @@ b1d2ba9afe45de7e11b1c7d9a7ac051d42a8b2ca37026c1b3c358df0d9564c5c  AdmissionFragm
 11c8cd12e19454f544e8320ad2fd56129404353a029eb0c91be4f803b093c01b  CaseArgumentBridge.lean
 024f7722af6102e48f72e5b914f5d94cec56c12af6eb3403e9117c1ffdcb505c  CaseSelection.lean
 2bf286619af0e84a71a3fefec09c83f59d449ea81e70eab628de163034a5881d  StockStubText.lean
+34c5f8a900acf2666ea20d2b7c256b3726a493f0b20a215ed35a777278d3cc1d  StackWindow.lean
 SHA256
         printf 'Admission replay requires the pinned fixture sources.\n' >&2
         exit 1
@@ -90,6 +91,7 @@ import Lean
 import AdmissionFragment
 import TableStateBridge
 import StockStubText
+import StackWindow
 
 open Lean Elab Command LeanVM.Admission
 
@@ -98,7 +100,8 @@ run_cmd do
   let env ← getEnv
   let entryPoints := #[``provisionalAdmissionEventually, ``stockTableLoadOfMappedFile,
     ``admissionThenCall, ``stockAdmissionGuardPlacements, ``stockAdmissionFragmentPlacement,
-    ``stockCaseInputOfMappedFile, ``stockCaseSelectionEventually, ``stockStubTextAdmissionPlacement]
+    ``stockCaseInputOfMappedFile, ``stockCaseSelectionEventually, ``stockStubTextAdmissionPlacement,
+    ``stockStackWindowEventually, ``stockStubTextStackWindowThenSelection]
   let proofModules ← entryPoints.mapM fun name => do
     let some (.thmInfo _) := env.find? name
       | throwError "Required replay entry point {name} must be a theorem"
@@ -130,8 +133,8 @@ fi
     proof_build=$1
     lean_cmd=$2
     export LEAN_PATH="$proof_build${LEAN_PATH:+:$LEAN_PATH}"
-    options=(--root="$proof_build" -DautoImplicit=false -DrelaxedAutoImplicit=false)
-    for module in StackTable AdmissionGuards TableStateBridge CallSetup AdmissionImage AdmissionFragment CaseArgumentBridge CaseSelection StockStubText; do
+    options=(--root="$proof_build" -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true)
+    for module in StackTable AdmissionGuards TableStateBridge CallSetup AdmissionImage AdmissionFragment CaseArgumentBridge CaseSelection StockStubText StackWindow; do
         "$lean_cmd" "${options[@]}" -o "$proof_build/$module.olean" "$proof_build/$module.lean"
     done
     "$lean_cmd" "${options[@]}" "$proof_build/ReplayAxioms.lean"
