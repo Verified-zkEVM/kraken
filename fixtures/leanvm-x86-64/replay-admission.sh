@@ -19,7 +19,7 @@ fi
 proof_build=$(mktemp -d)
 proof_build=$(cd -- "$proof_build" && pwd -P)
 trap 'rm -rf -- "$proof_build"' EXIT
-cp -- "$fixture"/{StackTable,AdmissionGuards,TableStateBridge,CallSetup,AdmissionImage,AdmissionFragment,CaseArgumentBridge,CaseSelection,StockStubText,StackWindow,AdmissionRun,StubFileBinding}.lean \
+cp -- "$fixture"/{StackTable,AdmissionGuards,TableStateBridge,CallSetup,AdmissionImage,AdmissionFragment,CaseArgumentBridge,CaseSelection,StockStubText,StackWindow,AdmissionRun,StubFileBinding,EntrySetup}.lean \
     "$proof_build/"
 (
     cd -- "$proof_build"
@@ -36,6 +36,7 @@ b1d2ba9afe45de7e11b1c7d9a7ac051d42a8b2ca37026c1b3c358df0d9564c5c  AdmissionFragm
 34c5f8a900acf2666ea20d2b7c256b3726a493f0b20a215ed35a777278d3cc1d  StackWindow.lean
 1eefc37f2121856266214225f617f878bf9716d8941d99dd5bce19bd2c4527fb  AdmissionRun.lean
 a8570410eba01eeba62e8a0d8c91489fb3e8180f9e2d6f3aa3ef59e9b3174bba  StubFileBinding.lean
+e5bdec089edf271276081ea48dd92817ac446db8ca0d4b6a402ec3b358bc6795  EntrySetup.lean
 SHA256
         printf 'Admission replay requires the pinned fixture sources.\n' >&2
         exit 1
@@ -102,6 +103,7 @@ import StockStubText
 import StackWindow
 import AdmissionRun
 import StubFileBinding
+import EntrySetup
 
 open Lean Elab Command LeanVM.Admission
 
@@ -114,7 +116,11 @@ run_cmd do
     ``stockStackWindowEventually, ``stockStubTextStackWindowThenSelection,
     ``stockAdmissionRunEventually, ``stockStubTextAdmissionOutcome, ``stockHostAtSatisfiable,
     ``stockStubTextAdmissionAvoidsFixture, ``stockStubAdmissionSlice, ``stockStubFilePlacements,
-    ``stockStubFileAdmissionOutcome]
+    ``stockStubFileAdmissionOutcome, ``stockCliSelectionEventually, ``stockSetupChecksOutcome,
+    ``provisionalSetupCallSatisfiable, ``stockCliSetupEventually, ``stockSetupDoneHostAt,
+    ``stockEntryOutcome, ``stockStubFileEntryOutcome, ``stockEntrySatisfiable,
+    ``stockEntryFileSatisfiable, ``stockSetupDoneSatisfiable, ``stockEntrySucceeds,
+    ``stockEntryMemRequestsFree]
   let proofModules ← entryPoints.mapM fun name => do
     let some (.thmInfo _) := env.find? name
       | throwError "Required replay entry point {name} must be a theorem"
@@ -153,7 +159,7 @@ fi
     lean_cmd=$2
     export LEAN_PATH="$proof_build${LEAN_PATH:+:$LEAN_PATH}"
     options=(--root="$proof_build" -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true)
-    for module in StackTable AdmissionGuards TableStateBridge CallSetup AdmissionImage AdmissionFragment CaseArgumentBridge CaseSelection StockStubText StackWindow AdmissionRun StubFileBinding; do
+    for module in StackTable AdmissionGuards TableStateBridge CallSetup AdmissionImage AdmissionFragment CaseArgumentBridge CaseSelection StockStubText StackWindow AdmissionRun StubFileBinding EntrySetup; do
         "$lean_cmd" "${options[@]}" -o "$proof_build/$module.olean" "$proof_build/$module.lean"
     done
     "$lean_cmd" "${options[@]}" "$proof_build/ReplayAxioms.lean"
