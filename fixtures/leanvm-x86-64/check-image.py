@@ -240,6 +240,32 @@ def check_stock_admission_controls(data, table_offset, image, layout):
     print(f"{image}: rejected all {len(controls)} stock admission mutations")
 
 
+def check_stub_controls(data, symbols, image, layout):
+    phoff, headers, _ = layout
+    rx = next(i for i, (kind, flags, _, va, _, filesz, _, _) in enumerate(headers)
+              if kind == 1 and flags == READ_EXECUTE and va <= STUB[0] < va + filesz)
+    rx_offset = phoff + rx * PROGRAM_HEADER.size
+    rx_vaddr, rx_memsz = headers[rx][3], headers[rx][6]
+    header_end = phoff + len(headers) * PROGRAM_HEADER.size
+    controls = (
+        (STUB_OFFSET + 0x15, bytes([data[STUB_OFFSET + 0x15] ^ 1]),
+         "linked stub does not match the pinned digest"),
+        (rx_offset + 40, struct.pack("<Q", rx_memsz - 1), "invalid PT_LOAD range"),
+        (rx_offset + 40, struct.pack("<Q", STUB[1] - 1 - rx_vaddr), "invalid PT_LOAD range"),
+    )
+    for offset, replacement, expected_error in controls:
+        changed = data[:offset] + replacement + data[offset + len(replacement) :]
+        try:
+            changed_layout = image_layout(changed, STACK_SIZE) if offset < header_end else layout
+            check_stub(changed, symbols, changed_layout)
+        except ValueError as error:
+            if str(error) != expected_error:
+                raise RuntimeError(f"unexpected stub control failure in {image}") from error
+        else:
+            raise RuntimeError(f"stub check accepted a mutation in {image}: {expected_error}")
+    print(f"{image}: rejected the changed stub byte at file offset 0x305 and both shortened p_memsz values")
+
+
 def check_live_guard(image):
     with subprocess.Popen([f"./{image}", "4"]) as child:
         try:
@@ -289,17 +315,8 @@ def main():
             print(f"{name}: checked stock admission bytes, targets, case arguments, and zero-fill")
             check_stock_admission_controls(data, table_offset, name, layout)
             check_stub(data, symbols, layout)
-            changed = bytearray(data)
-            changed[STUB_OFFSET + 0x15] ^= 1
-            try:
-                check_stub(changed, symbols, layout)
-            except ValueError as error:
-                if str(error) != "linked stub does not match the pinned digest":
-                    raise
-            else:
-                raise RuntimeError("Checker accepted the mutated stub")
-            print(f"{name}: rejected changed stub byte at file offset 0x305")
             print(f"{name}: executable load segment maps file offset 0x2f0 at _start, stub matches pinned digest")
+            check_stub_controls(data, symbols, name, layout)
         phoff, headers, _ = layout
         header_end = phoff + len(headers) * PROGRAM_HEADER.size
         mutations = [
