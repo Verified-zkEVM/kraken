@@ -178,11 +178,11 @@ Install the Lean version in `lean-toolchain` and make GNU `sha256sum` available.
 /path/to/kraken/fixtures/leanvm-x86-64/replay-admission.sh
 ```
 
-The script checks the SHA-256 digests of the temporary source copies before compilation. It builds Kraken's parser and semantics locally and replays the exact fixture sources. The axiom audit includes the public theorems for the stub file binding, the composed admission run, the stack window, the stock stub layout, and earlier proof modules. The replay also checks the digest of `stockStubBytes`. The runner removes the temporary files on exit. Lake keeps its usual build output in the checkout.
+The script checks the SHA-256 digests of the temporary source copies before compilation. It builds Kraken's parser and semantics locally and replays the exact fixture sources. The axiom audit includes the public theorems for the stub file binding, the composed admission run, the stack window, the stock stub layout, and earlier proof modules. The replay also checks the digest of `stockStubBytes`. Lean compiles each module with warnings as errors, so a `sorry` fails the replay even in an anonymous `example`, which the axiom audit cannot name. The runner removes the temporary files on exit. Lake keeps its usual build output in the checkout.
 
 The source hashes record the review baseline. When a proof source changes, update its hash in the same reviewed change. This replay checks the pinned sources and their axiom dependencies. Statement review and `lake comparator` replay are separate checks for the linked-code claim.
 
-AI disclosure. Codex wrote the replay script and this section from the proof replays and reviewed source revisions. It added the stock rows, file reader, and placement lemmas from the image checks and existing proofs, and compared the Lean byte list with both linked images.
+AI disclosure. Codex wrote the replay script and this section from the proof replays and reviewed source revisions. It added the stock rows, file reader, and placement lemmas from the image checks and existing proofs, and compared the Lean byte list with both linked images. In response to external review, Claude Code made the replay treat warnings as errors and added the sentence on `sorry`. It checked that every module compiles without warnings, and that replacing the small-stack control's proof with `sorry` fails the replay with the flag and passes without it.
 
 ## Replay the instruction encodings
 

@@ -152,7 +152,7 @@ fi
     proof_build=$1
     lean_cmd=$2
     export LEAN_PATH="$proof_build${LEAN_PATH:+:$LEAN_PATH}"
-    options=(--root="$proof_build" -DautoImplicit=false -DrelaxedAutoImplicit=false)
+    options=(--root="$proof_build" -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true)
     for module in StackTable AdmissionGuards TableStateBridge CallSetup AdmissionImage AdmissionFragment CaseArgumentBridge CaseSelection StockStubText StackWindow AdmissionRun StubFileBinding; do
         "$lean_cmd" "${options[@]}" -o "$proof_build/$module.olean" "$proof_build/$module.lean"
     done
