@@ -142,10 +142,10 @@ run_cmd do
   logInfo m!"The {count} public theorem declarations use only standard axioms."
 LEAN
 
-cat > "$proof_build/ReplayStubBytes.lean" <<LEAN
+cat > "$proof_build/ReplayStubBytes.lean" <<'LEAN'
 import StubFileBinding
 
-#eval IO.FS.writeBinFile "$proof_build/stub.text" ⟨LeanVM.Admission.stockStubBytes.toArray⟩
+#eval IO.FS.writeBinFile "stub.text" ⟨LeanVM.Admission.stockStubBytes.toArray⟩
 LEAN
 
 unset LEAN_PATH LEAN_SRC_PATH
@@ -158,13 +158,16 @@ fi
     proof_build=$1
     lean_cmd=$2
     export LEAN_PATH="$proof_build${LEAN_PATH:+:$LEAN_PATH}"
-    options=(--root="$proof_build" -DautoImplicit=false -DrelaxedAutoImplicit=false)
+    options=(--root="$proof_build" -DautoImplicit=false -DrelaxedAutoImplicit=false -DwarningAsError=true)
     for module in StackTable AdmissionGuards TableStateBridge CallSetup AdmissionImage AdmissionFragment CaseArgumentBridge CaseSelection StockStubText StackWindow AdmissionRun StubFileBinding EntrySetup; do
         "$lean_cmd" "${options[@]}" -o "$proof_build/$module.olean" "$proof_build/$module.lean"
     done
     "$lean_cmd" "${options[@]}" "$proof_build/ReplayAxioms.lean"
-    "$lean_cmd" "${options[@]}" "$proof_build/ReplayStubBytes.lean"
-    (cd -- "$proof_build" && printf "%s  stub.text\n" "$4" | sha256sum --check --strict --quiet)
+    (
+        cd -- "$proof_build"
+        "$lean_cmd" "${options[@]}" ReplayStubBytes.lean
+        printf "%s  stub.text\n" "$4" | sha256sum --check --strict --quiet
+    )
     printf "The 555 Lean stub bytes match the pinned linked stub digest.\n"
     if [[ $3 == 1 ]]; then
         TMPDIR="$proof_build" "$lean_cmd" "${options[@]}" "$proof_build/AdmissionEncodingReplay.lean"
