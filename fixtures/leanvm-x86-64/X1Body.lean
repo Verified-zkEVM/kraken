@@ -204,12 +204,17 @@ theorem x1StackOffsetsTextAt : X1StackOffsetsAt x1StackOffsetsText := by
   · intro name addr label
     have check := of_decide_eq_true (List.all_eq_true.mp textLabels _ label)
     change x1StackOffsetsText.withAddresses.findSome? (fun d =>
-      if d.directive = .label name then some d.addr else none) = some addr
-    rw [show x1StackOffsetsText = ⟨0x400120, x1StackOffsetsText.program⟩ from rfl,
+      if d.directive.isLabel name then some d.addr else none) = some addr
+    have isLabel : (fun d : Kraken.Addressable Directive =>
+        if d.directive.isLabel name then some d.addr else none) =
+        fun d => if d.directive = .label name then some d.addr else none := by
+      funext d
+      by_cases h : d.directive = .label name <;> simp [h]
+    rw [isLabel, show x1StackOffsetsText = ⟨0x400120, x1StackOffsetsText.program⟩ from rfl,
       withAddressesAddressed]
     exact check
 
-private theorem interpLabels (names : List Label) (ds : List (Kraken.Sized Directive))
+private theorem interpLabels [Kraken.Labels] (names : List Label) (ds : List (Kraken.Sized Directive))
     (s : MachineData) (pc : Int64) (ret : Int64 → MachineData → Effects) :
     Directives.interp ((names.map fun name => ⟨.label name, 0⟩) ++ ds) s pc ret =
       Directives.interp ds s pc ret := by
@@ -223,8 +228,9 @@ private theorem interpLabels (names : List Label) (ds : List (Kraken.Sized Direc
 theorem x1StackOffsetsStep {e : Executable} (placed : X1StackOffsetsAt e)
     {pc : Int64} {instr : Kraken.Sized Directive} (row : (pc, instr) ∈ x1StackOffsetsCode)
     (s : MachineData) (next : MachineState → Effects) :
-    e.step ⟨s, pc⟩ next = Directives.interp [instr] s pc (fun pc s => next ⟨s, pc⟩) := by
+    e.step ⟨s, pc⟩ next = @Directives.interp e.labels [instr] s pc (fun pc s => next ⟨s, pc⟩) := by
   simp only [Executable.step, placed.directiveAt pc instr row, x1StackOffsetsLabelsAt]
+  letI := e.labels
   have labels := interpLabels ((x1StackOffsetsLabels.filter (·.2 == pc)).map Prod.fst) [instr] s pc
     (fun pc s => next ⟨s, pc⟩)
   simpa only [List.map_map, Function.comp_def] using labels
@@ -234,6 +240,38 @@ theorem x1StackOffsetsStepTransfer {e : Executable} (placed : X1StackOffsetsAt e
     (s : MachineData) (next : MachineState → Effects) :
     e.step ⟨s, pc⟩ next = x1StackOffsetsText.step ⟨s, pc⟩ next := by
   rw [x1StackOffsetsStep placed row, x1StackOffsetsStep x1StackOffsetsTextAt row]
+  let names := x1StackOffsetsLabels.map Prod.fst
+  let shared : Kraken.Labels :=
+    ⟨fun l => if l ∈ names then x1StackOffsetsText.labels.label? l else none⟩
+  have toText : shared ⊆ x1StackOffsetsText.labels := by
+    intro l a h
+    change (if l ∈ names then x1StackOffsetsText.labels.label? l else none) = some a at h
+    split at h
+    · exact h
+    · contradiction
+  have toPlaced : shared ⊆ e.labels := by
+    intro l a h
+    change (if l ∈ names then x1StackOffsetsText.labels.label? l else none) = some a at h
+    split at h
+    · rename_i named
+      obtain ⟨⟨name, addr⟩, label, rfl⟩ := List.mem_map.mp named
+      rw [placed.labelAt name addr label, ← x1StackOffsetsTextAt.labelAt name addr label]
+      exact h
+    · contradiction
+  have rowLabels : ∀ row ∈ x1StackOffsetsCode, ∀ l ∈ row.2.directive.usedLabels, l ∈ names := by
+    decide +kernel
+  have used : ∀ c ∈ [instr], ∀ l ∈ c.directive.usedLabels, (shared.label? l).isSome := by
+    intro c hc l hl
+    rw [List.mem_singleton] at hc
+    subst c
+    change (if l ∈ names then x1StackOffsetsText.labels.label? l else none).isSome
+    have named := rowLabels _ row l hl
+    rw [ite_eq_left named]
+    obtain ⟨⟨name, addr⟩, label, rfl⟩ := List.mem_map.mp named
+    rw [x1StackOffsetsTextAt.labelAt name addr label]
+    rfl
+  exact (Directives.interp_mono toPlaced _ used _ _ _).symm.trans
+    (Directives.interp_mono toText _ used _ _ _)
 
 theorem x1StackOffsetsLabelTransfer {e : Executable} (placed : X1StackOffsetsAt e)
     {name : Label} {addr : Int64} (label : (name, addr) ∈ x1StackOffsetsLabels) :
