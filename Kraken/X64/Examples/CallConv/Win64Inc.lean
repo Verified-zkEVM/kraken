@@ -14,7 +14,7 @@ The same procedures as `CallConv.SysVInc`, but under `Kraken.X64.Win64`: the arg
 before reading it back.
 -/
 
-open Kraken (WellFormedLayout)
+open Kraken (WellFormedLayout Labels label?_eq_some_addrOf)
 open Kraken.X64
 open Kraken.X64.Parser
 open Kraken.X64.Stack
@@ -41,7 +41,7 @@ win64_caller:
 variable [WellFormedLayout prog]
 
 /-- The address of label `l` in `prog`. -/
-abbrev lbl (l : String) : Int64 := @Labels.label! (Executable.labels prog.toExecutable) l
+abbrev lbl (l : String) : Int64 := @Labels.label! prog.toExecutable.labels l
 
 private theorem lbl_inc : lbl "win64_inc" = prog.toExecutable.addrOf 0 :=
   Labels.label!_of_label? (label?_eq_some_addrOf rfl)
@@ -63,34 +63,42 @@ abbrev IncSpec (d : Nat) (entry : Int64) : Prop :=
 
 theorem inc_spec : IncSpec 0 (lbl "win64_inc") := by
   rw [lbl_inc]
-  rintro n R ra t ⟨⟨-, hdf, hmem⟩, harg⟩
+  rintro n R ra t ⟨⟨-, hdf, hmem, hra⟩, harg⟩
   rw [shadow_split, sep_assoc, sep_comm_l] at hmem
   obtain ⟨bs, hbs, hmem⟩ := Owned.elim hmem
-  have e8 : ∀ x : BitVec 64, x + 8 = BitVec.ofInt 64 (x.toInt + 8) := fun x => by
-    simp [BitVec.ofInt_add]
-  rw [e8] at hmem
   have hmem' := Mem.storeInt_sep _ 8 bs _ _ ⟨hmem, hbs⟩ t.regs.rcx.toBitVec.toInt
   have hmem'' := hmem'
   rw [sep_comm_l] at hmem''
   sym =>
   kstep 1
-  case h_mem => tactic => simp; exact hmem
+  case h_mem =>
+    tactic =>
+      simp only [BitVec.setWidth_eq, BitVec.ofNat_uInt64ToNat,
+        BitVec.ofInt_toInt, BitVec.ofInt_ofNat,
+        show BitVec.ofInt 64 (Int64.toInt 8) = 8#64 from rfl, BitVec.add_zero]
+      exact hmem
   case h_len => exact hbs
   kstep 1
-  case h_mem => tactic => simp; exact hmem'
+  case h_mem =>
+    tactic =>
+      simp only [BitVec.setWidth_eq, BitVec.ofNat_uInt64ToNat,
+        BitVec.ofInt_toInt, BitVec.ofInt_ofNat,
+        show BitVec.ofInt 64 (Int64.toInt 8) = 8#64 from rfl, BitVec.add_zero]
+      exact hmem'
   case h_len => exact Int.toBytes_length _ _
   kstep
   case h_mem => tactic => simp (config := { zetaDelta := true }); exact hmem''
   case h_len => exact Int.toBytes_length _ _
   kstep 0
   tactic =>
+  rw [BitVec.ofInt_ofBytes_toBytes 64 8 rfl, ite_eq_left hra]
   refine Eventually.done _ ⟨?_, ⟨?_, hdf, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩, ?_⟩
-  · rw [BitVec.ofInt_ofBytes_toBytes 64 8 rfl, Int64.ofBitVec_toBitVec]
+  · rw [Int64.ofBitVec_toBitVec]
   · simp (config := { zetaDelta := true })
-  · simp only [← e8] at hmem''
-    simp only [Nat.shiftRight_zero, BitVec.ofNat_toNat, BitVec.setWidth_eq, Int.add_zero]
-    rw [show Int64.toInt 8 = 8 from rfl, ← e8]
+  · simp only [BitVec.setWidth_eq, BitVec.ofNat_uInt64ToNat,
+      BitVec.ofInt_toInt, BitVec.ofInt_ofNat,
+      show BitVec.ofInt 64 (Int64.toInt 8) = 8#64 from rfl, BitVec.add_zero]
     show (Owned 8 _ ⋆ (Shadow _ ⋆ _)) _
     refine Owned.intro (sep_mono (fun _ h => h) (fun m hm => ?_) hmem'') (Int.toBytes_length _ _)
     rw [shadow_split, sep_assoc]
@@ -106,10 +114,12 @@ private theorem frame_eq (r : BitVec 64) :
     Owned.split 32 8 _ (by omega), show r - 40 - 8 = r - BitVec.ofNat 64 48 by bv_omega]
   congr 3 <;> bv_omega
 
-theorem caller_spec (hinc : IncSpec 0 (lbl "win64_inc")) : IncSpec 48 (lbl "win64_caller") := by
+theorem caller_spec (hinc : IncSpec 0 (lbl "win64_inc"))
+    (hcanon : isCanonical (prog.toExecutable.addrOf 8).toBitVec) :
+    IncSpec 48 (lbl "win64_caller") := by
   rw [lbl_inc] at hinc
   rw [lbl_caller]
-  rintro n R ra t ⟨⟨hal, hdf, hmem⟩, harg⟩
+  rintro n R ra t ⟨⟨hal, hdf, hmem, hra⟩, harg⟩
   rw [frame_eq] at hmem
   replace hmem : t.dmem =⋆ Owned 8 (t.regs.rsp.toBitVec - 40 - 8)
       ⋆ (Shadow (t.regs.rsp.toBitVec - 40 - 8) ⋆ (RetCell ra t.regs.rsp.toBitVec
@@ -130,7 +140,7 @@ theorem caller_spec (hinc : IncSpec 0 (lbl "win64_inc")) : IncSpec 48 (lbl "win6
   refine eventually_trans _ _ _ _
     (hinc n (RetCell ra t.regs.rsp.toBitVec ⋆ (Shadow t.regs.rsp.toBitVec
         ⋆ (Owned 8 (t.regs.rsp.toBitVec - 8) ⋆ R)))
-      (prog.toExecutable.addrOf 8) _ ⟨⟨?_, hdf, ?_⟩, harg⟩) ?_
+      (prog.toExecutable.addrOf 8) _ ⟨⟨?_, hdf, ?_, hcanon⟩, harg⟩) ?_
   · dsimp only at hal ⊢
     bv_omega
   · simp only [Owned.zero, emp_sep]
@@ -153,9 +163,10 @@ theorem caller_spec (hinc : IncSpec 0 (lbl "win64_inc")) : IncSpec 48 (lbl "win6
   kstep 0
   tactic =>
   obtain ⟨hbx, hbp, hdi, hsi, h12, h13, h14, h15⟩ := hsaved
+  rw [BitVec.ofInt_ofBytes_toBytes 64 8 rfl, ite_eq_left hra]
   refine Eventually.done _
     ⟨?_, ⟨?_, hdf', ⟨hbx, hbp, hdi, hsi, h12, h13, h14, h15⟩, hxmm, ?_⟩, hret⟩
-  · rw [BitVec.ofInt_ofBytes_toBytes 64 8 rfl, Int64.ofBitVec_toBitVec]
+  · rw [Int64.ofBitVec_toBitVec]
   · simp (config := { zetaDelta := true }) [er]
   · show (Owned 8 _ ⋆ (Shadow _ ⋆ (Reserve 48 _ ⋆ R))) s'.dmem
     rw [frame_eq]

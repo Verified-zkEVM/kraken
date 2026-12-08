@@ -3,6 +3,8 @@ module
 import Kraken.X64.Semantics
 meta import Kraken.X64.Semantics
 
+open Kraken (Labels)
+
 /-! Concrete-evaluation tests of semantics that the native asm tests can't observe. -/
 
 private partial def accessChecks :
@@ -56,6 +58,7 @@ private def wrapping : MachineData :=
 /-! `cld`/`std` write only the direction flag. -/
 
 private def runOp (op : Operation .W64) (s : MachineData) : Option MachineData :=
+  let : Labels := ⟨fun _ => none⟩
   let : AddressSize := ⟨.W64⟩
   match op.interp ⟨0, 1⟩ s (fun s => .done ⟨s, 1⟩) (fun _ _ => .unimplemented "jump") with
   | .done st => some st.data
@@ -71,11 +74,38 @@ private def busy : MachineData :=
 #guard (runOp .std busy >>= runOp .std) == some { busy with df := true }
 #guard (runOp .std busy >>= runOp .cld) == some busy
 
-#guard match ConstExpr.interp (.add (.label "missing") (.int64 4)) ⟨0, 5⟩ (fun _ => .done ⟨s, 0⟩) with
-  | .resolve_label l _ => l == "missing"
+/-! `interp!` and `jcc` resolve labels through the `Labels` instance. -/
+
+@[instance_reducible] private def known : Labels := ⟨fun l => if l == "known" then some 16 else none⟩
+
+#guard (letI := known; ConstExpr.interp! (.add (.label "known") (.int64 4)) ⟨0, 5⟩) == 20
+
+#guard match (letI := known; letI : AddressSize := ⟨.W64⟩
+    Operation.interp (w := .W64) (.jcc .z "known") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
+  | .done st => st.pc == 16
   | _ => false
 
-#guard match (letI : AddressSize := ⟨.W64⟩
-    Operation.interp (w := .W64) (.jcc .z "missing_target") ⟨0, 2⟩ { s with status := { s.status with zf := true } } (fun st => .done ⟨st, 2⟩) (fun a st => .done ⟨st, a⟩)) with
-  | .resolve_label l _ => l == "missing_target"
-  | _ => false
+/-! `ret` and indirect `jmp`/`call` raise #GP on a non-canonical target; direct branches do not. -/
+
+/-- The address `op` branches to (`none` on #GP) with `v` in `rax` and on top of the stack. -/
+private def branch (op : Operation .W64) (v : BitVec 64) : Option (Option Int64) :=
+  let : Labels := ⟨fun _ => none⟩
+  let : AddressSize := ⟨.W64⟩
+  go (op.interp ⟨0, 1⟩
+    { s with regs := { rsp := 0x1008, rax := .ofBitVec v },
+             dmem := Mem.storeInt s.dmem 0x1008 8 v.toInt }
+    (fun s => .done ⟨s, 1⟩) (fun a s => .done ⟨s, a⟩))
+where go : Effects → Option (Option Int64)
+  | .done st => some (some st.pc)
+  | .gp_noncanonical _ => some none
+  | .require_read_access _ ok | .require_write_access _ ok => go (ok ())
+  | _ => none
+
+#guard [Operation.ret, .jmp (.reg .rax), .call (.reg .rax),
+    .jmp (.mem ⟨some (.reg .rsp), none, .int64 0⟩),
+    .call (.mem ⟨some (.reg .rsp), none, .int64 0⟩)].all fun op =>
+  branch op 0x00007fffffffffff == some (some 0x00007fffffffffff) &&
+  branch op 0x0000800000000000 == some none &&
+  branch op 0xffff7fffffffffff == some none &&
+  branch op 0xffff800000000000 == some (some (-0x800000000000))
+#guard branch (.jmp (.rel (.int64 0x0000800000000000))) 0 == some (some 0x0000800000000001)
