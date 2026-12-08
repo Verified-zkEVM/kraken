@@ -69,7 +69,7 @@ theorem caseInputReadStep (e : Executable) (code : callSetupAt e) (s : MachineDa
   rw [knownStepEffects code 1 (by decide) s]
   simp only [callSetupCode, List.getElem_cons_succ, List.getElem_cons_zero,
     Directives.interp, Directive.interp, Instr.interp, Operation.interp, Operand.interp,
-    RegOrMem.interp, AddrExpr.interp, ConstExpr.interp, MachineData.load]
+    RegOrMem.interp, AddrExpr.interp, ConstExpr.interp!, MachineData.load]
   simp only [Width.bits, Width.bytes, Reg64s.get64, BitVec.toAddressSize, AddressSize.address_size,
     BitVec.signed, BitVec.zeroExtend_eq_setWidth, BitVec.setWidth_eq, Int.add_zero]
   have zero : (0 : Int64).toInt = 0 := by decide
@@ -94,7 +94,7 @@ theorem selectedCaseWriteStep (e : Executable) (code : callSetupAt e) (s : Machi
   rw [knownStepEffects code 2 (by decide) s]
   simp only [callSetupCode, List.getElem_cons_succ, List.getElem_cons_zero,
     Directives.interp, Directive.interp, Instr.interp, Operation.interp, Operand.interp,
-    RegOrMem.interp, AddrExpr.interp, ConstExpr.interp, MachineData.set, MachineData.store]
+    RegOrMem.interp, AddrExpr.interp, ConstExpr.interp!, MachineData.set, MachineData.store]
   have address : BitVec.zeroExtend 64 (BitVec.ofInt Width.W64.bits
       (((0x4003fe : Int64) + Int64.ofNat 7).toInt + 0 + (0x4c23 : Int64).toInt)) =
         0x405028#64 := by decide
@@ -117,7 +117,7 @@ theorem returnAddressWriteStep (e : Executable) (code : callSetupAt e) (s : Mach
   rw [knownStepEffects code 10 (by decide) s]
   simp only [callSetupCode, List.getElem_cons_succ, List.getElem_cons_zero,
     Directives.interp, Directive.interp, Instr.interp, Operation.interp, RelRegOrMem.interp,
-    ConstExpr.interp, MachineData.store]
+    ConstExpr.interp!, MachineData.store]
   have entryStack : s.regs.get64 .rsp - Width.W64.bytesv = 0x10010ff8#64 := by
     change s.regs.rsp.toBitVec - 8#64 = 0x10010ff8#64
     rw [stackTop]
