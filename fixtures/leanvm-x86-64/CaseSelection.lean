@@ -57,10 +57,12 @@ private theorem selectCaseShiftEffects (e : Executable) (code : StockCaseSelecti
   rw [code.shift]
   simp only [selectCaseShift, Directives.interp, Directive.interp, Instr.interp, Operation.interp,
     RegOrMem.interp, MachineData.set, MachineData.setReg, ShiftCountExpr.interpMasked,
-    ShiftCountExpr.interp, ConstExpr.interp]
+    ShiftCountExpr.interp, ConstExpr.interp!]
   have rbx : s.regs.get (.low .rbx .W64) = s.regs.rbx.toBitVec := by
     simp [Reg64s.get, Reg64s.get64, Reg.base, Reg.offset, BitVec.take, BitVec.drop]
+  have count : ((Int64.toBitVec 5).take 8).toNat &&& 63 = 5 := by decide
   rw [rbx]
+  simp only [count]
   rfl
 
 private theorem selectCaseAddStep (e : Executable) (code : StockCaseSelectionAt e)
@@ -110,7 +112,7 @@ theorem stockCaseLengthReadEffects (e : Executable) (code : StockCaseSelectionAt
   unfold Executable.step
   rw [code.length]
   simp only [selectCaseLength, Directives.interp, Directive.interp, Instr.interp, Operation.interp,
-    Operand.interp, RegOrMem.interp, AddrExpr.interp, ConstExpr.interp, MachineData.load]
+    Operand.interp, RegOrMem.interp, AddrExpr.interp, ConstExpr.interp!, MachineData.load]
   simp only [Width.bits, Width.bytes, Reg64s.get64, BitVec.toAddressSize, AddressSize.address_size,
     BitVec.signed, BitVec.zeroExtend_eq_setWidth, BitVec.setWidth_eq, Int.add_zero]
   have eight : (8 : Int64).toInt = 8 := by decide
