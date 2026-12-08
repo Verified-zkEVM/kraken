@@ -18,9 +18,9 @@ cp -- "$fixture"/{StackTable,AdmissionGuards,TableStateBridge,CallSetup}.lean "$
     cd -- "$proof_build"
     if ! sha256sum --check --strict <<'SHA256'; then
 f78f585ebe895e06f2e2d1c0d146c62f66aad921ec3ae193de00f09a1c38b192  StackTable.lean
-732424ef4a7806fdb1e7b554ded4e48b509c697ed48de88b2cad897b824a707f  AdmissionGuards.lean
+01079a19445b90865f1d2a737a9692fc489432c91ae0aaf84fdce9c9ffc59299  AdmissionGuards.lean
 6752a6f118bb8bc19159e28cf986db370a02070c57bea8639bfd3edb235a2a7f  TableStateBridge.lean
-407646f2749c65fc8a8c898d73d4af38031e77482e88ec8404e9bcbdbd9dc96e  CallSetup.lean
+62ff22f79d73eba0e00ea6649c8614228f2d91960df20c34e5196cdc38e41402  CallSetup.lean
 SHA256
         printf 'Admission replay requires the pinned fixture sources.\n' >&2
         exit 1
