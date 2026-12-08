@@ -15,7 +15,7 @@ def x1StackOffsetsCode : List (Int64 × Kraken.Sized Directive) :=
   , (0x400133, ⟨⸨dir| test %rdx,%rdx⸩, 3⟩)
   , (0x400136, ⟨⸨dir| je so_40016e⸩, 2⟩)
   , (0x400138, ⟨⸨dir| mov %rsi,%r15⸩, 3⟩)
-  , (0x40013b, ⟨.instr (.regular .W64 .W64 (.lea (.low .r12 .W64) ⟨none, some ⟨.rbx, .W64⟩, .int64 0⟩)), 8⟩)
+  , (0x40013b, ⟨⸨dir| lea 0x0(,%rbx,8),%r12⸩, 8⟩)
   , (0x400143, ⟨⸨dir| mov $0x8,%esi⸩, 5⟩)
   , (0x400148, ⟨⸨dir| mov %r12,%rdi⸩, 3⟩)
   , (0x40014b, ⟨.instr (.regular .W64 .W64 (.call (.rel (.int64 0x3d0)))), 5⟩)
