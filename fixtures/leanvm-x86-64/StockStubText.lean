@@ -137,10 +137,10 @@ theorem stockStubTextAdmissionPlacement (file : List UInt8)
     StockAdmissionPlacement stockStubText (readStockAdmissionFile file) := by
   refine stockAdmissionPlacementOfFile _ file slice stockStubDirectiveAt ?_ ?_
   · change stockStubText.withAddresses.findSome? (fun d =>
-      if d.directive = .label "reject_range" then some d.addr else none) = some 0x400501
+      if d.directive.isLabel "reject_range" then some d.addr else none) = some 0x400501
     simp [Kraken.Executable.withAddresses, stockStubText, stockAdmissionCode, callSetupCode]
   · change stockStubText.withAddresses.findSome? (fun d =>
-      if d.directive = .label "reject_input" then some d.addr else none) = some 0x4004fa
+      if d.directive.isLabel "reject_input" then some d.addr else none) = some 0x4004fa
     simp [Kraken.Executable.withAddresses, stockStubText, stockAdmissionCode, callSetupCode]
 
 theorem stockAdmissionStepTransfer (file : List UInt8) {fragment loaded : Executable}
@@ -150,7 +150,43 @@ theorem stockAdmissionStepTransfer (file : List UInt8) {fragment loaded : Execut
     (s : MachineData) (next : MachineState → Effects) :
     loaded.step ⟨s, row.pc⟩ next = fragment.step ⟨s, row.pc⟩ next := by
   have fragmentAt := stockAdmissionFragmentPlacement file accepted
+  let shared : Kraken.Labels := ⟨fun l =>
+    if l = "reject_range" ∨ l = "reject_input" then fragment.labels.label? l else none⟩
+  have toFragment : shared ⊆ fragment.labels := by
+    intro l a h
+    change (if l = "reject_range" ∨ l = "reject_input" then fragment.labels.label? l else none) =
+      some a at h
+    split at h
+    · exact h
+    · contradiction
+  have toLoaded : shared ⊆ loaded.labels := by
+    intro l a h
+    change (if l = "reject_range" ∨ l = "reject_input" then fragment.labels.label? l else none) =
+      some a at h
+    split at h
+    · rename_i named
+      rcases named with rfl | rfl
+      · rw [loadedAt.rangeLabel, ← fragmentAt.rangeLabel]
+        exact h
+      · rw [loadedAt.budgetLabel, ← fragmentAt.budgetLabel]
+        exact h
+    · contradiction
+  have rowLabels : ∀ row ∈ stockAdmissionPlan, ∀ l ∈ row.instruction.directive.usedLabels,
+      l = "reject_range" ∨ l = "reject_input" := by
+    decide +kernel
+  have used : ∀ c ∈ [row.instruction], ∀ l ∈ c.directive.usedLabels, (shared.label? l).isSome := by
+    intro c hc l hl
+    rw [List.mem_singleton] at hc
+    subst c
+    change (if l = "reject_range" ∨ l = "reject_input" then fragment.labels.label? l else none).isSome
+    rcases rowLabels row member l hl with rfl | rfl
+    · rw [fragmentAt.rangeLabel]
+      decide
+    · rw [fragmentAt.budgetLabel]
+      decide
   simp only [Executable.step, loadedAt.directiveAt row member, fragmentAt.directiveAt row member]
+  exact (Directives.interp_mono toLoaded _ used _ _ _).symm.trans
+    (Directives.interp_mono toFragment _ used _ _ _)
 
 theorem stockAdmissionLabelTransfer (file : List UInt8) {fragment loaded : Executable}
     (accepted : stockAdmissionFragmentOfSlice ((file.drop 0x3d1).take 120) = some fragment)

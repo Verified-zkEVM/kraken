@@ -33,14 +33,14 @@ private theorem fragmentDirectiveAt (row : StockAdmissionRow) (member : row ∈ 
 private theorem fragmentRangeLabel :
     stockAdmissionFragment.labels.label? "reject_range" = some 0x400501 := by
   change stockAdmissionFragment.withAddresses.findSome? (fun d =>
-    if d.directive = .label "reject_range" then some d.addr else none) = some 0x400501
+    if d.directive.isLabel "reject_range" then some d.addr else none) = some 0x400501
   simp [Kraken.Executable.withAddresses, stockAdmissionFragment, planDirectives, stockAdmissionCode,
     rangeCmp, rangeJae, tableLea, tableCmp, budgetJa, callSetupCode, fragmentGap]
 
 private theorem fragmentBudgetLabel :
     stockAdmissionFragment.labels.label? "reject_input" = some 0x4004fa := by
   change stockAdmissionFragment.withAddresses.findSome? (fun d =>
-    if d.directive = .label "reject_input" then some d.addr else none) = some 0x4004fa
+    if d.directive.isLabel "reject_input" then some d.addr else none) = some 0x4004fa
   simp [Kraken.Executable.withAddresses, stockAdmissionFragment, planDirectives, stockAdmissionCode,
     rangeCmp, rangeJae, tableLea, tableCmp, budgetJa, callSetupCode, fragmentGap]
 
