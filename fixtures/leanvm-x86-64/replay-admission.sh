@@ -27,7 +27,7 @@ f78f585ebe895e06f2e2d1c0d146c62f66aad921ec3ae193de00f09a1c38b192  StackTable.lea
 6752a6f118bb8bc19159e28cf986db370a02070c57bea8639bfd3edb235a2a7f  TableStateBridge.lean
 62ff22f79d73eba0e00ea6649c8614228f2d91960df20c34e5196cdc38e41402  CallSetup.lean
 629b390f1baede98781528280035117823bf62b2d94b4268d2f714f2ddf898f9  AdmissionImage.lean
-b1d2ba9afe45de7e11b1c7d9a7ac051d42a8b2ca37026c1b3c358df0d9564c5c  AdmissionFragment.lean
+40dfa46da5f673d5acd852c0480592e0aa6a318393e4aa0e16a5f6b76caa4ac5  AdmissionFragment.lean
 SHA256
         printf 'Admission replay requires the pinned fixture sources.\n' >&2
         exit 1
