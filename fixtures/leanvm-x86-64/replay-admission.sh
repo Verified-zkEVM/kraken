@@ -31,7 +31,7 @@ f78f585ebe895e06f2e2d1c0d146c62f66aad921ec3ae193de00f09a1c38b192  StackTable.lea
 11c8cd12e19454f544e8320ad2fd56129404353a029eb0c91be4f803b093c01b  CaseArgumentBridge.lean
 ae0ec8199d326274880ef7906c3b43dd6d3e4441805a0409b086d1abd5761d23  CaseSelection.lean
 081c3692f3a54dc315d46c5c84b7eaec6f5e1d2dbfa624a832707fd91938be4b  StockStubText.lean
-34c5f8a900acf2666ea20d2b7c256b3726a493f0b20a215ed35a777278d3cc1d  StackWindow.lean
+63c5e1e18468369b0b88fdc89535f9de24cfe8156290bd8995ef29e9ebcdf612  StackWindow.lean
 SHA256
         printf 'Admission replay requires the pinned fixture sources.\n' >&2
         exit 1

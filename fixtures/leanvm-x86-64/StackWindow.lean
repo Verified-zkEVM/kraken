@@ -241,7 +241,7 @@ set_option maxHeartbeats 1000000 in
 private theorem smallStackWindowRejectStack :
     smallStackWindowText.labels.label? "reject_stack" = some 0x4004f3 := by
   change smallStackWindowText.withAddresses.findSome? (fun d =>
-    if d.directive = .label "reject_stack" then some d.addr else none) = some 0x4004f3
+    if d.directive.isLabel "reject_stack" then some d.addr else none) = some 0x4004f3
   simp [smallStackWindowText, Kraken.Executable.withAddresses, stockStubText, stockAdmissionCode,
     callSetupCode, smallStackWindowTop]
 
@@ -297,9 +297,10 @@ example (s : MachineData) (post : MachineState → Prop)
     unfold step1 Executable.step
     rw [budgetJb]
     letI := smallStackWindowText.labels
-    change (Effects.resolve_label "reject_stack" (fun pc =>
-      .done ⟨window 0xff8 smallStackWindowFlags, pc⟩)).All midPost ↔ _
-    simp [Effects.All, smallStackWindowRejectStack]
+    change (Effects.done ⟨window 0xff8 smallStackWindowFlags,
+      Kraken.label! "reject_stack"⟩).All midPost ↔ _
+    rw [Kraken.Labels.label!_of_label? smallStackWindowRejectStack]
+    simp [Effects.All]
   exact .done _ rejected
 
 #print axioms stockStackWindowEventually
