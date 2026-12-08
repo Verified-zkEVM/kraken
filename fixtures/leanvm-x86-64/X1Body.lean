@@ -285,7 +285,8 @@ private theorem x1BsrStep {e : Executable} (placed : X1StackOffsetsAt e) (s : Ma
           { s with regs := { s.regs with rcx := UInt64.ofBitVec (63#64 - s.regs.rdx.toBitVec.clz) } })
         with status := { status with zf := s.regs.rdx = 0 } }, 0x40026d⟩ := by
   unfold step1
-  rw [x1StackOffsetsStep placed (List.mem_of_getElem? (i := 82) rfl)]
+  rw [x1StackOffsetsStep (pc := 0x400269) (instr := ⟨⸨dir| bsr %rdx,%rcx⸩, 4⟩) placed
+    (List.mem_of_getElem? (i := 82) rfl)]
   simp only [Directives.interp, Directive.interp, Instr.interp, Operation.interp,
     RegOrMem.interp, Effects.All]
   have rdx : s.regs.get (.low .rdx .W64) = s.regs.rdx.toBitVec := by
@@ -294,9 +295,9 @@ private theorem x1BsrStep {e : Executable} (placed : X1StackOffsetsAt e) (s : Ma
   rw [rdx, pc]
   by_cases zero : s.regs.rdx = 0
   · simp [zero]
-  · have nonzero : (s.regs.rdx.toBitVec == 0#64) = false := by
+  · have nonzero : (s.regs.rdx.toBitVec == 0) = false := by
       simpa [← UInt64.toBitVec_inj] using zero
-    simp [zero, nonzero]
+    simp only [nonzero, zero, Bool.false_eq_true, ↓reduceIte, decide_false]
     rfl
 
 theorem x1StackOffsetsBsrNonzero {e : Executable} (placed : X1StackOffsetsAt e) (s : MachineData)
