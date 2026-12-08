@@ -86,7 +86,7 @@ def x1StackOffsetsCode : List (Int64 × Kraken.Sized Directive) :=
   , (0x40025c, ⟨⸨dir| cmp $0x1,%rdx⸩, 4⟩)
   , (0x400260, ⟨⸨dir| adc $0xffffffffffffffff,%rdx⸩, 4⟩)
   , (0x400264, ⟨⸨dir| mov $0x7f,%ecx⸩, 5⟩)
-  , (0x400269, ⟨.byteArray ⟨#[0x48, 0x0f, 0xbd, 0xca]⟩, 4⟩)
+  , (0x400269, ⟨⸨dir| bsr %rdx,%rcx⸩, 4⟩)
   , (0x40026d, ⟨⸨dir| xor $0xffffffffffffffc0,%rcx⸩, 4⟩)
   , (0x400271, ⟨⸨dir| add $0x41,%rcx⸩, 4⟩)
   , (0x400275, ⟨⸨dir| mov %rbx,(%r14)⸩, 3⟩)
@@ -278,6 +278,43 @@ theorem x1StackOffsetsLabelTransfer {e : Executable} (placed : X1StackOffsetsAt 
     e.labels.label? name = x1StackOffsetsText.labels.label? name := by
   rw [placed.labelAt name addr label, x1StackOffsetsTextAt.labelAt name addr label]
 
+private theorem x1BsrStep {e : Executable} (placed : X1StackOffsetsAt e) (s : MachineData)
+    (post : MachineState → Prop) :
+    step1 e ⟨s, 0x400269⟩ post ↔ ∀ status : StatusFlags,
+      post ⟨{ (if s.regs.rdx = 0 then s else
+          { s with regs := { s.regs with rcx := UInt64.ofBitVec (63#64 - s.regs.rdx.toBitVec.clz) } })
+        with status := { status with zf := s.regs.rdx = 0 } }, 0x40026d⟩ := by
+  unfold step1
+  rw [x1StackOffsetsStep placed (List.mem_of_getElem? (i := 82) rfl)]
+  simp only [Directives.interp, Directive.interp, Instr.interp, Operation.interp,
+    RegOrMem.interp, Effects.All]
+  have rdx : s.regs.get (.low .rdx .W64) = s.regs.rdx.toBitVec := by
+    simp [Reg64s.get, Reg64s.get64, Reg.base, Reg.offset, BitVec.take, BitVec.drop]
+  have pc : (0x400269 : Int64) + Int64.ofNat 4 = 0x40026d := by decide
+  rw [rdx, pc]
+  by_cases zero : s.regs.rdx = 0
+  · simp [zero]
+  · have nonzero : (s.regs.rdx.toBitVec == 0#64) = false := by
+      simpa [← UInt64.toBitVec_inj] using zero
+    simp [zero, nonzero]
+    rfl
+
+theorem x1StackOffsetsBsrNonzero {e : Executable} (placed : X1StackOffsetsAt e) (s : MachineData)
+    (nonzero : s.regs.rdx ≠ 0) (post : MachineState → Prop) :
+    step1 e ⟨s, 0x400269⟩ post ↔ ∀ status : StatusFlags,
+      post ⟨{ s with
+        regs := { s.regs with rcx := UInt64.ofBitVec (63#64 - s.regs.rdx.toBitVec.clz) }
+        status := { status with zf := false } }, 0x40026d⟩ := by
+  rw [x1BsrStep placed]
+  simp only [nonzero, ↓reduceIte, decide_false]
+
+theorem x1StackOffsetsBsrZero {e : Executable} (placed : X1StackOffsetsAt e) (s : MachineData)
+    (zero : s.regs.rdx = 0) (post : MachineState → Prop) :
+    step1 e ⟨s, 0x400269⟩ post ↔ ∀ status : StatusFlags,
+      post ⟨{ s with status := { status with zf := true } }, 0x40026d⟩ := by
+  rw [x1BsrStep placed]
+  simp only [zero, ↓reduceIte, decide_true]
+
 theorem x1StackOffsetsRowEnds :
     0x400120 :: x1StackOffsetsCode.map (fun (pc, instr) => pc + .ofNat instr.size) =
       x1StackOffsetsCode.map Prod.fst ++ [0x4002e4] := by
@@ -313,6 +350,8 @@ theorem x1StackOffsetsCallTargets :
 #print axioms x1StackOffsetsStep
 #print axioms x1StackOffsetsStepTransfer
 #print axioms x1StackOffsetsLabelTransfer
+#print axioms x1StackOffsetsBsrNonzero
+#print axioms x1StackOffsetsBsrZero
 #print axioms x1StackOffsetsCallTargets
 #print axioms x1StackOffsetsRowEnds
 #print axioms x1StackOffsetsBranchTargets

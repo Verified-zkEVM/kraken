@@ -17,8 +17,8 @@ cp -- "$fixture"/{X1Body,X1BodyEncodingReplay}.lean "$proof_build/"
 (
     cd -- "$proof_build"
     if ! sha256sum --check --strict <<'SHA256'; then
-3294d791fcc137d30d2f0195ef94e6c49170db0980cccb367b2c85c3769eaeb4  X1Body.lean
-876b2a8e146a59309944e4b2ce3ad138716beea0d6c76573bd8f9d107b0a0f0d  X1BodyEncodingReplay.lean
+c3dbd6ad5c4881588a8e3f8767ff1830802bbf2acc24375c4d1b6843563a44a5  X1Body.lean
+e072b6d9619e3eeb6bcbddb11dd24a05f46cabefb16ea43c63fc5bcc149f1830  X1BodyEncodingReplay.lean
 SHA256
         printf 'X1 body replay requires the pinned fixture sources.\n' >&2
         exit 1

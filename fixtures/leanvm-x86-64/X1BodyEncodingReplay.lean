@@ -119,14 +119,6 @@ private def replayX1BodyEncoding : IO Unit := IO.FS.withTempDir fun directory =>
   let count := (rows.filter (·.2.size != 0)).length
   IO.println s!"All {count} printed rows match the pinned 452-byte stack_offsets slice and boundaries."
 
-  let some (_, bsr) := x1StackOffsetsCode.find? (·.1 == 0x400269)
-    | throw (IO.userError "Missing BSR row")
-  let .byteArray raw := bsr.directive | throw (IO.userError "Expected a raw BSR row")
-  let encoded ← assembleSource directory "bsr" ".text\nbsrq %rdx, %rcx\n"
-  unless encoded == raw.toList do
-    throw (IO.userError "The raw BSR row differs from the GNU as encoding of bsrq %rdx, %rcx")
-  IO.println "The raw BSR row equals the GNU as encoding of bsrq %rdx, %rcx."
-
   let (relRows, callSize) ← replaceRow rows 0x40014b fun instruction => do
     let .instr (.regular aw w (.call (.rel (.int64 rel)))) := instruction.directive
       | throw (IO.userError "Expected the first call row")
@@ -140,14 +132,16 @@ private def replayX1BodyEncoding : IO Unit := IO.FS.withTempDir fun directory =>
     throw (IO.userError "The changed call displacement must not match the pinned digest")
   IO.println "The changed call rel32 is rejected and changes only its own row."
 
-  let (byteRows, bsrSize) ← replaceRow rows 0x400269 fun instruction =>
-    return { instruction with directive := .byteArray ⟨#[0x48, 0x0f, 0xbd, 0xcb]⟩ }
-  let byteChanged ← assembleRows directory byteRows
-  unless changedOnlyRow byteChanged assembled 0x400269 bsrSize do
-    throw (IO.userError "The changed BSR byte must change only its row")
-  if ← matchesDigest directory byteChanged then
-    throw (IO.userError "The changed BSR byte must not match the pinned digest")
-  IO.println "The changed raw BSR byte is rejected and changes only its own row."
+  let (bsrRows, bsrSize) ← replaceRow rows 0x400269 fun instruction => do
+    let .instr (.regular aw .W64 (.bsr _ source)) := instruction.directive
+      | throw (IO.userError "Expected the BSR row")
+    return { instruction with directive := .instr (.regular aw .W64 (.bsr (.low .rbx .W64) source)) }
+  let bsrChanged ← assembleRows directory bsrRows
+  unless changedOnlyRow bsrChanged assembled 0x400269 bsrSize do
+    throw (IO.userError "The changed BSR destination must change only its row")
+  if ← matchesDigest directory bsrChanged then
+    throw (IO.userError "The changed BSR destination must not match the pinned digest")
+  IO.println "The changed BSR destination is rejected and changes only its own row."
 
   let (leaRows, leaSize) ← replaceRow rows 0x40013b fun instruction => do
     let .instr (.regular aw w (.lea destination address)) := instruction.directive
