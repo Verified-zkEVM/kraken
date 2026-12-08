@@ -285,7 +285,7 @@ private theorem trappedAt (pc : Int64) (away : pc ≠ 0x400120) :
     skip, ↓reduceIte]
 
 private theorem trappedLabels : trappedStubText.labels = stockStubText.labels := by
-  unfold Executable.labels
+  unfold Kraken.Executable.labels
   rw [trappedWithAddresses]
   simp [fixtureGap]
 
