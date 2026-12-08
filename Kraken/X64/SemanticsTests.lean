@@ -117,3 +117,17 @@ private def runDiv {w} (op : Operation w) (s : MachineData) : Option Reg64s :=
 #guard (runDiv (.div (.reg (.low .rbx .W32)))
   { s with regs := { rax := 0xffffffff00000005, rdx := 0xffffffff00000001, rbx := 3 } }).map
     (fun r => (r.rax, r.rdx)) == some (0x55555557, 0)
+
+private def divResultMatches (dividend divisor : Nat) : Option Reg64s → Bool
+  | some regs => regs.rax.toNat * divisor + regs.rdx.toNat == dividend &&
+      regs.rdx.toNat < divisor
+  | none => false
+
+#guard ([0x20000000, 0x20000001, 0x20000007, 0x20000008, 0x77ffffff, 0x78000000] : List Nat).all
+  fun cursor => divResultMatches cursor 8 (runDiv (.div (.reg (.low .rsi .W32)))
+    { s with regs := { rax := UInt64.ofNat cursor, rsi := 8 } })
+
+#guard (List.range 76).all fun i =>
+  let len := i + 21
+  divResultMatches (2 ^ 62) len (runDiv (.div (.reg (.low .rsi .W64)))
+    { s with regs := { rax := 2 ^ 62, rsi := UInt64.ofNat len } })
