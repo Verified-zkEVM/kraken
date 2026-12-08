@@ -36,7 +36,7 @@ ae0ec8199d326274880ef7906c3b43dd6d3e4441805a0409b086d1abd5761d23  CaseSelection.
 63c5e1e18468369b0b88fdc89535f9de24cfe8156290bd8995ef29e9ebcdf612  StackWindow.lean
 95ddb02c7e5adb33617332d2a0dfe273fdc45bc94c8d56e1df321e4faa4339ec  AdmissionRun.lean
 a8570410eba01eeba62e8a0d8c91489fb3e8180f9e2d6f3aa3ef59e9b3174bba  StubFileBinding.lean
-e5bdec089edf271276081ea48dd92817ac446db8ca0d4b6a402ec3b358bc6795  EntrySetup.lean
+ee8feafe064af5c0139b4360241f0eb57f6d19370653db45470927b521b379c7  EntrySetup.lean
 SHA256
         printf 'Admission replay requires the pinned fixture sources.\n' >&2
         exit 1

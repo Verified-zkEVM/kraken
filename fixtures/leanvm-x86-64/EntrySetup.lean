@@ -157,7 +157,7 @@ def cliSelectedData (s : MachineData) (byte : UInt8) (af : Bool) : MachineData :
       r9 := 0, r10 := 0x100022 }
     status := cliLogicFlags 0#32 af }
 
-private theorem loadThen [Labels] (s : MachineData) (addr : BitVec 64) (w : Width) (i : Int)
+private theorem loadThen [Kraken.Labels] (s : MachineData) (addr : BitVec 64) (w : Width) (i : Int)
     (read : s.dmem.loadInt addr w.bytes = some i) (ret : w.type → MachineData → Effects)
     (post : MachineState → Prop) :
     (s.load addr w ret).All post ↔ (ret (.ofInt _ i) s).All post := by
@@ -177,7 +177,7 @@ private theorem failJccStep (e : Executable) (failAt : e.labels.label? "fail" = 
   cases cond : cc.interp s.status
   · simp [Directives.interp, Directive.interp, Instr.interp, Operation.interp, cond, Effects.All]
   · simp [Directives.interp, Directive.interp, Instr.interp, Operation.interp, cond, Effects.All]
-    rw [show (label? "fail" : Option Int64) = some 0x40050f from failAt]
+    rw [Kraken.Labels.label!_of_label? failAt]
 
 private theorem argcCmpStep (e : Executable) (code : StockCliSelectionAt e) (s : MachineData)
     (argc : UInt64) (read : s.dmem.loadInt s.regs.rsp.toBitVec 8 = some (argc.toNat : Int))
@@ -187,7 +187,7 @@ private theorem argcCmpStep (e : Executable) (code : StockCliSelectionAt e) (s :
   unfold step1 Executable.step
   rw [code.argcCmp]
   simp only [cliStart, cliArgcCmp, Directives.interp, Directive.interp, Instr.interp,
-    Operation.interp, Operand.interp, RegOrMem.interp, AddrExpr.interp, ConstExpr.interp]
+    Operation.interp, Operand.interp, RegOrMem.interp, AddrExpr.interp, ConstExpr.interp!]
   simp only [Width.bits, Reg64s.get64, BitVec.toAddressSize, AddressSize.address_size,
     BitVec.signed, BitVec.zeroExtend_eq_setWidth, BitVec.setWidth_eq, BitVec.take,
     BitVec.extractLsb'_eq_self]
@@ -212,7 +212,7 @@ private theorem argvLoadStep (e : Executable) (code : StockCliSelectionAt e) (s 
   unfold step1 Executable.step
   rw [code.argvLoad]
   simp only [cliArgvLoad, Directives.interp, Directive.interp, Instr.interp,
-    Operation.interp, Operand.interp, RegOrMem.interp, AddrExpr.interp, ConstExpr.interp]
+    Operation.interp, Operand.interp, RegOrMem.interp, AddrExpr.interp, ConstExpr.interp!]
   simp only [Width.bits, Reg64s.get64, BitVec.toAddressSize, AddressSize.address_size,
     BitVec.signed, BitVec.zeroExtend_eq_setWidth, BitVec.setWidth_eq, BitVec.take,
     BitVec.extractLsb'_eq_self, Int.add_zero]
@@ -238,7 +238,7 @@ private theorem byteLoadStep (e : Executable) (code : StockCliSelectionAt e) (s 
   unfold step1 Executable.step
   rw [code.byteLoad]
   simp only [cliByteLoad, Directives.interp, Directive.interp, Instr.interp,
-    Operation.interp, RegOrMem.interp, AddrExpr.interp, ConstExpr.interp]
+    Operation.interp, RegOrMem.interp, AddrExpr.interp, ConstExpr.interp!]
   simp only [Width.bits, Reg64s.get64, BitVec.toAddressSize, AddressSize.address_size,
     BitVec.signed, BitVec.zeroExtend_eq_setWidth, BitVec.setWidth_eq, BitVec.take,
     BitVec.extractLsb'_eq_self]
@@ -272,7 +272,7 @@ private theorem digitSubStep (e : Executable) (code : StockCliSelectionAt e) (s 
   unfold step1 Executable.step
   rw [code.selectorSub]
   simp only [cliSelectorSub, Directives.interp, Directive.interp, Instr.interp, Operation.interp,
-    Operand.interp, RegOrMem.interp, ConstExpr.interp, MachineData.set, MachineData.setReg]
+    Operand.interp, RegOrMem.interp, ConstExpr.interp!, MachineData.set, MachineData.setReg]
   rw [low32Rbx _ _ rbx]
   rfl
 
@@ -284,7 +284,7 @@ private theorem digitCmpStep (e : Executable) (code : StockCliSelectionAt e) (s 
   unfold step1 Executable.step
   rw [code.selectorCmp]
   simp only [cliSelectorCmp, Directives.interp, Directive.interp, Instr.interp, Operation.interp,
-    Operand.interp, RegOrMem.interp, ConstExpr.interp]
+    Operand.interp, RegOrMem.interp, ConstExpr.interp!]
   rw [low32Rbx _ _ rbx]
   rfl
 
@@ -296,7 +296,7 @@ private theorem stackAlignStep (e : Executable) (code : StockCliSelectionAt e) (
   unfold step1 Executable.step
   rw [code.stackAlign]
   simp only [cliStackAlign, Directives.interp, Directive.interp, Instr.interp, Operation.interp,
-    Operand.interp, RegOrMem.interp, ConstExpr.interp, MachineData.set, MachineData.setReg]
+    Operand.interp, RegOrMem.interp, ConstExpr.interp!, MachineData.set, MachineData.setReg]
   have rsp : s.regs.get (.low .rsp .W64) = s.regs.rsp.toBitVec := by
     simp [Reg64s.get, Reg64s.get64, Reg.base, Reg.offset, BitVec.take, BitVec.drop]
   rw [rsp]
@@ -530,7 +530,7 @@ private theorem raxCompareStep (e : Executable) (pc : Int64) (size : Nat) (bound
   unfold step1 Executable.step
   rw [code]
   simp only [Directives.interp, Directive.interp, Instr.interp, Operation.interp,
-    Operand.interp, RegOrMem.interp, ConstExpr.interp, raxGet]
+    Operand.interp, RegOrMem.interp, ConstExpr.interp!, raxGet]
   rfl
 
 private theorem stackTestStep (e : Executable) (code : StockSetupChecksAt e) (d : MachineData)
@@ -1139,7 +1139,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1000000 in
 private theorem stockStubFailLabel : stockStubText.labels.label? "fail" = some 0x40050f := by
   change stockStubText.withAddresses.findSome? (fun d =>
-    if d.directive = .label "fail" then some d.addr else none) = some 0x40050f
+    if d.directive.isLabel "fail" then some d.addr else none) = some 0x40050f
   simp [Kraken.Executable.withAddresses, stockStubText, stockAdmissionCode, callSetupCode]
 
 set_option maxRecDepth 8192 in
