@@ -31,7 +31,7 @@ private theorem stepRangeCmp (e : Executable)
   unfold step1 Executable.step
   rw [h]
   simp only [rangeCmp, Directives.interp, Directive.interp, Instr.interp, Operation.interp,
-    RegOrMem.interp, Operand.interp, ConstExpr.interp, Effects.All]
+    RegOrMem.interp, Operand.interp, ConstExpr.interp!, Effects.All]
   have dst : s.regs.get (.low .rdx .W64) = s.regs.rdx.toBitVec := by
     simp [Reg64s.get, Reg64s.get64, Reg.base, Reg.offset, BitVec.take, BitVec.drop]
   have imm : (Int64.toBitVec 98).truncate 64 = 98#64 := by decide
@@ -47,10 +47,11 @@ private theorem stepRangeJae (e : Executable)
   unfold step1 Executable.step
   rw [h]
   letI := e.labels
-  change (if !s.status.cf then .resolve_label "reject_range" (fun pc => .done ⟨s, pc⟩)
+  change (if !s.status.cf then Effects.done ⟨s, Kraken.label! "reject_range"⟩
     else Effects.done ⟨s, 0x4003de⟩).All post ↔
       post ⟨s, if s.status.cf then 0x4003de else 0x400501⟩
-  cases s.status.cf <;> simp [Effects.All, target]
+  rw [Kraken.Labels.label!_of_label? target]
+  cases s.status.cf <;> simp [Effects.All]
 
 private theorem comparisonBorrows (a b : BitVec 64) :
     ((a - b).unsigned != a.unsigned - b.unsigned) = decide (a.toNat < b.toNat) := by
@@ -176,7 +177,7 @@ theorem tableCmpReadStep (e : Executable)
   unfold Executable.step
   rw [h]
   simp only [tableCmp, Directives.interp, Directive.interp, Instr.interp, Operation.interp,
-    RegOrMem.interp, Operand.interp, ConstExpr.interp, AddrExpr.interp, MachineData.load]
+    RegOrMem.interp, Operand.interp, ConstExpr.interp!, AddrExpr.interp, MachineData.load]
   simp only [Width.bits, Width.bytes, Reg64s.get64, BitVec.toAddressSize, AddressSize.address_size,
     BitVec.take, BitVec.extractLsb'_eq_self, BitVec.signed, BitVec.zeroExtend_eq_setWidth,
     BitVec.setWidth_eq]
@@ -222,9 +223,10 @@ private theorem stepBudgetJa (e : Executable)
   unfold step1 Executable.step
   rw [h]
   letI := e.labels
-  change (if !s.status.cf && !s.status.zf then .resolve_label "reject_input" (fun pc => .done ⟨s, pc⟩)
+  change (if !s.status.cf && !s.status.zf then Effects.done ⟨s, Kraken.label! "reject_input"⟩
     else Effects.done ⟨s, 0x4003f3⟩).All post ↔ _
-  cases s.status.cf <;> cases s.status.zf <;> simp [Effects.All, target]
+  rw [Kraken.Labels.label!_of_label? target]
+  cases s.status.cf <;> cases s.status.zf <;> simp [Effects.All]
 
 private theorem budgetZero (entry : BitVec 64) :
     (entry - 0x4000#64 == BitVec.zero 64) = decide (entry.toNat = 0x4000) := by
