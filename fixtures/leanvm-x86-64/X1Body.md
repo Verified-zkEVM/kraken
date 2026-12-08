@@ -25,11 +25,11 @@ The six calls use numeric `.rel` displacements, as in `CallSetup.lean`. `x1Stack
 
 | Instruction | Address | Representation | Reason |
 | --- | --- | --- | --- |
-| `bsr %rdx,%rcx` | `0x400269` | raw bytes `48 0f bd ca` | Kraken's x86-64 syntax has no BSR operation, so the parser and semantics lack it (P2a). |
+| `bsr %rdx,%rcx` | `0x400269` | raw bytes `48 0f bd ca` | The row was written before Kraken modeled BSR. Replacing it with Kraken's `bsr` instruction is still open (P2a). |
 | `nopl 0x0(%rax)` | `0x400189` | `nop 7` | The printer emits `nop 7`, which GNU as encodes as the 8-byte `nopl 0x7`. |
 | `cs nopw 0x0(%rax,%rax,1)` | `0x4001e6` | `nop 10` | Same printer issue. |
 
-The raw BSR row follows the raw `syscall` and `repz cmpsq` rows in `StockStubText.lean`. Execution of a raw row reaches `.unimplemented`, so the BSR row needs instruction semantics before a proof can step through it.
+The raw BSR row follows the raw `syscall` and `repz cmpsq` rows in `StockStubText.lean`. Execution of a raw row reaches `.unimplemented`, so a proof cannot step through the BSR row until the row uses Kraken's `bsr` instruction.
 
 The NOP rows keep Kraken's `nop n` directive instead of raw bytes. Both NOPs lie on executed fall-through paths into the loops at `0x400190` and `0x4001f0`. Kraken's `nop` steps to the next row, which matches a multi-byte NOP. The replay renders these rows as GNU as `.nops n`. GNU as 2.42 then emits the linked single-instruction encodings.
 
